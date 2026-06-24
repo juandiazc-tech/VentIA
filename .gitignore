@@ -1,0 +1,40 @@
+# Variables de entorno (contienen API keys)
+.env
+
+# app.yaml contiene la API_KEY real del dispositivo — usar app.yaml.example como plantilla
+app.yaml
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Cache del Arduino App Lab (venv del contenedor + cache de uv)
+.cache/
+
+# Modelos de voz (archivos grandes, se descargan aparte)
+python/model-es/
+python/*.zip
+
+# Archivos de audio temporales
+*.wav
+*.mp3
+*.raw
+
+# Logs
+*.log
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

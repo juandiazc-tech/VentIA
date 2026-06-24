@@ -1,0 +1,14 @@
+# ─── Backend (main.py) ────────────────────────────────────────────────────────
+# Ejecutado dentro del contenedor Docker del Arduino App Lab.
+# Los paquetes arduino.* vienen pre-instalados en el contenedor — no instalar.
+openai
+
+# ─── Voice client (voice_client.py) ──────────────────────────────────────────
+# Se instala automáticamente en el .venv del proyecto al correr:
+#   bash start_voice.sh
+# (o manualmente:  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt)
+vosk==0.3.45
+python-socketio[client]==5.16.3
+
+# ─── Test CLI del ventilador (ventilador.py) ──────────────────────────────────
+# Solo usa stdlib — sin dependencias extra.

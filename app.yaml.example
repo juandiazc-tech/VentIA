@@ -1,0 +1,13 @@
+name: Ventilador LED Cloud AI Assistant v2
+description: Simple chatbot with Cloud LLM
+ports: []
+bricks:
+- arduino:web_ui: {}
+- arduino:cloud_llm:
+    variables:
+      # Copia este archivo a app.yaml y pon tu clave real aquí.
+      # app.yaml está en .gitignore: la clave NUNCA debe subirse a git.
+      API_KEY: ""
+      BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai/
+      MODEL_NAME: gemini-2.5-flash
+icon: 🏗️
