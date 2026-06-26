@@ -314,6 +314,7 @@ function initFanPanel() {
 function initSocketIO() {
     socket.on('response', handleResponse);
     socket.on('stream_end', handleStreamEnd);
+    socket.on('remote_prompt', handleRemotePrompt);
     socket.on('llm_error', handleLLMError);
     socket.on('command_ok', handleCompletedCommand);
     socket.on('command_error', handleCommandError);
@@ -410,16 +411,16 @@ function updateClearChatButtonState() {
     }
 }
 
-function sendMessage(text) {
+// Pinta en el chat la burbuja del usuario + la burbuja "pensando…" del bot,
+// dejando la UI en el mismo estado que tras enviar un prompt. NO emite nada al
+// backend: lo usan tanto sendMessage() (que sí emite después) como el handler
+// de 'remote_prompt' (cuyo prompt ya lo mandó el cliente de voz).
+function renderPromptBubbles(text) {
     hideError();
     document.getElementById('empty-chat-container').style.display = 'none';
     const mainContent = document.querySelector('.main-content');
     if (mainContent) {
         mainContent.classList.add('chat-active');
-    }
-    const userInput = document.getElementById('user-input');
-    if (!text) {
-        text = userInput.value;
     }
     lastUserPrompt = text; // Store the prompt
 
@@ -429,11 +430,7 @@ function sendMessage(text) {
             sendButtonImg.src = 'img/stop.svg';
         }
     }
-
-    userInput.value = '';
-    userInput.style.height = '32px';
     updateSendButtonState();
-    updatePlaceholderVisibility();
 
     if (quickActionButtonsContainer) {
         quickActionButtonsContainer.style.display = 'flex';
@@ -449,7 +446,7 @@ function sendMessage(text) {
     thinkingMessageElement.id = 'active-ai-response';
 
     const icon = document.createElement('img');
-    icon.src = 'img/sparkle.svg';
+    icon.src = 'img/ArmonIA-Cara.webp';
     icon.className = 'ai-icon';
     thinkingMessageElement.appendChild(icon);
 
@@ -459,10 +456,34 @@ function sendMessage(text) {
     thinkingMessageElement.appendChild(textContent);
 
     document.getElementById('messages').appendChild(thinkingMessageElement);
+    updateClearChatButtonState();
+}
+
+function sendMessage(text) {
+    const userInput = document.getElementById('user-input');
+    if (!text) {
+        text = userInput.value;
+    }
+
+    userInput.value = '';
+    userInput.style.height = '32px';
+    updatePlaceholderVisibility();
+
+    renderPromptBubbles(text);
 
     socket.emit('prompt', { prompt: text });
-    updateClearChatButtonState();
-    document.getElementById('user-input').focus();
+    userInput.focus();
+}
+
+// El cliente de voz (voice_client.py) mandó un prompt; el backend nos avisa
+// para que el chat web lo refleje igual que si lo hubieras escrito.
+function handleRemotePrompt(data) {
+    // Si ya hay una respuesta en curso en esta pestaña, ciérrala antes de
+    // empezar la nueva para no dejar una burbuja "pensando…" huérfana.
+    if (thinkingMessageElement) {
+        removeThinkingMessage();
+    }
+    renderPromptBubbles(data.prompt || '');
 }
 
 function updatePlaceholderVisibility() {
@@ -493,6 +514,40 @@ document.addEventListener('DOMContentLoaded', () => {
     updateClearChatButtonState();
     updatePlaceholderVisibility();
     userInput.focus(); // Set initial focus
+
+    // Mic button — Web Speech API
+    const micButton = document.getElementById('mic-button');
+    if (micButton) {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            const recognition = new SpeechRecognition();
+            recognition.lang = 'es-ES';
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                userInput.value = transcript;
+                autoExpandInput(userInput);
+                updateSendButtonState();
+                updatePlaceholderVisibility();
+                sendMessage();
+            };
+            recognition.onend = () => micButton.classList.remove('listening');
+            recognition.onerror = () => micButton.classList.remove('listening');
+            micButton.addEventListener('click', () => {
+                if (micButton.classList.contains('listening')) {
+                    recognition.stop();
+                    micButton.classList.remove('listening');
+                } else {
+                    recognition.start();
+                    micButton.classList.add('listening');
+                }
+            });
+        } else {
+            micButton.style.opacity = '0.35';
+            micButton.title = 'Tu navegador no soporta reconocimiento de voz';
+        }
+    }
 
     // Listen for input changes
     userInput.addEventListener('input', () => {

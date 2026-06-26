@@ -70,10 +70,49 @@ FAN_COMMANDS = {
 FAN_POLL_INTERVAL = 3  # segundos entre refrescos automáticos de estado
 
 
+def _run_prompt(prompt, from_voice=False):
+    """Procesa un prompt con el LLM y transmite la respuesta a la web.
+
+    from_voice=True: el prompt llegó del cliente de voz (micrófono físico), no
+    del navegador. En ese caso avisamos a la web con 'remote_prompt' para que
+    cree las burbujas del chat (tu texto + "pensando…"); los 'response'/
+    'stream_end' que ya se transmiten luego rellenan la respuesta solos. El
+    navegador que escribe NO pasa por aquí con from_voice, porque ya creó sus
+    burbujas localmente en sendMessage().
+    """
+    if from_voice:
+        ui.send_message("remote_prompt", {"prompt": prompt})
+
+    def _send(event, payload):
+        if event == "stream_end" and _voice_active():
+            # Cambia el ventilador a "hablar" de forma sincrónica ANTES de enviar
+            # stream_end al voice_client: así el fan ya está listo cuando espeak arranca.
+            _set_avatar("hablar")
+        ui.send_message(event, payload)
+        if event == "stream_end" and not _voice_active():
+            threading.Thread(target=lambda: _set_avatar("escuchar"), daemon=True).start()
+
+    if not _voice_active():
+        threading.Thread(target=lambda: _set_avatar("hablar"), daemon=True).start()
+    generate_response(prompt, _send, fan)
+
+
 def on_prompt(_, data):
     prompt = data.get("prompt", "")
-    log.info(f"Prompt recibido: '{prompt[:60]}'")
-    generate_response(prompt, ui.send_message, fan)
+    log.info(f"Usuario: '{prompt}'")
+    _run_prompt(prompt, from_voice=False)
+
+
+def on_voice_prompt(_, data):
+    """Prompt enviado por el cliente de voz (voice_client.py).
+
+    Usa un evento dedicado en vez de un campo extra en el payload de 'prompt',
+    porque el framework puede descartar campos extra pero nunca el nombre del
+    evento (igual que 'voice_log'/'voice_alive'). Así la web siempre se entera.
+    """
+    prompt = data.get("prompt", "")
+    log.info(f"Usuario (voz): '{prompt}'")
+    _run_prompt(prompt, from_voice=True)
 
 
 def on_commands(_, data):
@@ -99,10 +138,42 @@ def on_voice_log(_, data):
 
     Pasa por el logger para que el _UILogHandler los reenvíe a todos los
     clientes web con el mismo formato; el prefijo 🎙️ los distingue.
+    Si trae el campo 'avatar', cambia la animación del ventilador.
     """
-    msg = "🎙️ VOZ: " + str(data.get("msg", ""))
+    raw_msg = str(data.get("msg", ""))
+    avatar = data.get("avatar", "")
+
+    # El estado del avatar puede venir como campo 'avatar' (vía rápida) o
+    # incrustado como prefijo '[avatar:estado] ...' en el propio texto, que
+    # es la vía robusta porque el texto de 'msg' siempre sobrevive aunque el
+    # framework descarte campos extra del payload. Lo extraemos y lo quitamos
+    # del texto para que la consola se vea limpia.
+    if raw_msg.startswith("[avatar:") and "]" in raw_msg:
+        end = raw_msg.index("]")
+        marker = raw_msg[len("[avatar:"):end]
+        if not avatar:
+            avatar = marker
+        raw_msg = raw_msg[end + 1:].lstrip()
+
+    msg = "🎙️ VOZ: " + raw_msg
     level = str(data.get("level", "INFO")).upper()
     log.log(getattr(logging, level, logging.INFO), msg)
+
+    if avatar in ("saludar", "escuchar", "hablar"):
+        log.info(f"Avatar solicitado vía voice_log: {avatar}")
+        threading.Thread(target=lambda: _set_avatar(avatar), daemon=True).start()
+
+
+def on_avatar(_, data):
+    """Cambia la animación del ventilador al estado solicitado por cualquier cliente.
+
+    Emitido por voice_client.py alrededor del espeak (hablar) y después de él
+    (escuchar), y puede usarse desde cualquier cliente futuro.
+    """
+    estado = data.get("state", "")
+    if estado in ("saludar", "escuchar", "hablar"):
+        log.info(f"Avatar solicitado: {estado}")
+        threading.Thread(target=lambda: _set_avatar(estado), daemon=True).start()
 
 
 def on_fan_command(_, data):
@@ -163,8 +234,8 @@ def _state_poller():
                         files = state.get("files", [])
                 else:
                     files = state.get("files", [])
-                log.info(f"Archivos disponibles para clip de bienvenida: {files}")
-                _play_welcome_clip(files)
+                log.info(f"Archivos disponibles para avatar: {files}")
+                _set_avatar("saludar", files=files)
         except Exception as e:
             log.error(f"Error en el poller de estado: {e}")
             ui.send_message("fan_state", {"connected": False})
@@ -178,34 +249,47 @@ def _norm_filename(name: str) -> str:
     return base
 
 
-def _play_welcome_clip(files: list):
-    """Manda el clip de bienvenida usando la lista ya obtenida del último fetch_state.
+def _set_avatar(estado: str, files: list = None):
+    """Cambia la animación del ventilador al estado de ArmonIA dado.
 
-    Recibe `files` directamente para NO volver a llamar fetch_state() (que
-    reconecta y puede resetear el archivo que acabamos de poner).
+    estado: 'saludar' | 'escuchar' | 'hablar'
+    files:  lista de archivos ya obtenida; si es None se obtiene vía fetch_state().
+            Pasarla evita reconectar al ventilador innecesariamente.
     """
-    target = config.FAN_WELCOME_FILE.strip()
+    file_map = {
+        "saludar":  config.FAN_FILE_SALUDAR,
+        "escuchar": config.FAN_FILE_ESCUCHAR,
+        "hablar":   config.FAN_FILE_HABLAR,
+    }
+    target = file_map.get(estado, "").strip()
     if not target:
-        return
-    target_n = _norm_filename(target)
-    idx = next((i for i, n in enumerate(files) if _norm_filename(n) == target_n), None)
-    if idx is None:
-        idx = next(
-            (i for i, n in enumerate(files)
-             if target_n in _norm_filename(n) or _norm_filename(n) in target_n),
-            None,
-        )
-    if idx is None:
-        log.warning(f"Clip de bienvenida '{target}' no está en el ventilador: {files}")
         return False
     try:
+        if files is None:
+            state = fan.fetch_state()
+            if not state.get("connected"):
+                return False
+            files = state.get("files", [])
+        if not files:
+            return False
+        target_n = _norm_filename(target)
+        idx = next((i for i, n in enumerate(files) if _norm_filename(n) == target_n), None)
+        if idx is None:
+            idx = next(
+                (i for i, n in enumerate(files)
+                 if target_n in _norm_filename(n) or _norm_filename(n) in target_n),
+                None,
+            )
+        if idx is None:
+            log.warning(f"Avatar '{target}' ({estado}) no encontrado en ventilador: {files}")
+            return False
         fan.play_index(idx)
-        time.sleep(0.5)  # Dar tiempo al ventilador para procesar play antes de loop
+        time.sleep(0.3)
         fan.loop_one()
-        log.info(f"Clip de bienvenida '{files[idx]}' (índice {idx}) reproduciéndose en bucle")
+        log.info(f"Avatar {estado}: '{files[idx]}' (índice {idx})")
         return True
     except Exception as e:
-        log.warning(f"No se pudo reproducir el clip de bienvenida: {e}")
+        log.warning(f"Error al cambiar avatar a '{estado}': {e}")
         return False
 
 
@@ -245,16 +329,25 @@ _MIC_FRAME = bytes([
 # Si el último latido es reciente, consideramos la voz activa.
 VOICE_TIMEOUT = 8          # segundos sin latido tras los que la voz se da por inactiva
 _last_voice_beat = 0.0     # time.time() del último latido recibido
+_mic_was_active  = False   # estado anterior del mic para detectar cambios
 
 
 def on_voice_alive(_, data):
-    """Latido del cliente de voz: marca la voz como activa."""
-    global _last_voice_beat
+    """Latido del cliente de voz: marca la voz como activa y notifica cambios de estado."""
+    global _last_voice_beat, _mic_was_active
     _last_voice_beat = time.time()
+    if not _mic_was_active:
+        _mic_was_active = True
+        log.info("🎙️ Micrófono conectado y escuchando")
 
 
 def _voice_active():
-    return (time.time() - _last_voice_beat) < VOICE_TIMEOUT
+    now_active = (time.time() - _last_voice_beat) < VOICE_TIMEOUT
+    global _mic_was_active
+    if _mic_was_active and not now_active:
+        _mic_was_active = False
+        log.warning("🎙️ Micrófono desconectado")
+    return now_active
 
 
 def _show_default_image_on_matrix():
@@ -331,11 +424,13 @@ threading.Thread(target=_fan_connector, daemon=True).start()
 threading.Thread(target=_state_poller, daemon=True).start()
 
 ui.on_message("prompt",      on_prompt)
+ui.on_message("voice_prompt", on_voice_prompt)
 ui.on_message("commands",    on_commands)
 ui.on_message("fan_command", on_fan_command)
 ui.on_message("fan_refresh", on_fan_refresh)
 ui.on_message("voice_log",   on_voice_log)
 ui.on_message("voice_alive", on_voice_alive)
+ui.on_message("avatar_state", on_avatar)
 
 log.info("App iniciada — esperando conexiones")
 App.run()

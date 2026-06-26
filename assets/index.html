@@ -9,7 +9,7 @@ SPDX-License-Identifier: MPL-2.0
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cloud AI Assistant</title>
+    <title>ArmonIA</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,12 +18,12 @@ SPDX-License-Identifier: MPL-2.0
             <div class="header">
                 <div class="header-left">
                     <img src="img/RGB-Arduino-Logo-Color-Inline-Loop.svg" alt="Arduino Logo" class="arduino-logo" />
-                    <p class="arduino-text">Ventilador AI Assistant</p>
-                    <div class="title-label">cloud llm</div>
+                    <p class="arduino-text">ArmonIA</p>
+                    <div class="title-label">acompañante emocional</div>
                 </div>
                 <div class="header-right">
-                    <button id="fan-drawer-toggle">&#9881; Fan Control</button>
-                    <button id="clear-chat-button-header"><img src="img/reset.svg" alt="Reset" style="width: 20px; height: 20px; padding-right: 8px; vertical-align: middle;">Reset chat</button>
+                    <button id="fan-drawer-toggle">&#9881; Ventilador</button>
+                    <button id="clear-chat-button-header"><img src="img/reset.svg" alt="Reset" style="width: 20px; height: 20px; padding-right: 8px; vertical-align: middle;">Nueva sesión</button>
                 </div>
             </div>
             <div class="main-content">
@@ -101,47 +101,51 @@ SPDX-License-Identifier: MPL-2.0
                 <div id="chat-container">
                     <div id="chat-messages-container">
                         <div id="empty-chat-container">
-                            <div class="icon-and-greeting">
-                                <img src="img/green-stars.svg" alt="Green Stars" />
-                                <p class="greeting">Hi there!</p>
+                            <img src="img/ArmonIA-Emotional.webp" alt="ArmonIA" class="armonia-hero" />
+                            <p class="armonia-name">ArmonIA</p>
+                            <div class="armonia-welcome-bubble">
+                                <img src="img/ArmonIA-Cara.webp" alt="ArmonIA" class="armonia-welcome-icon" />
+                                <div class="armonia-welcome-text">Hola, soy ArmonIA ✨ Estoy aquí para ayudarte a manejar el estrés y encontrar tu calma.</div>
                             </div>
-                            <p class="prompt-question">What’s on your mind?</p>
                             <div class="card-container">
                                 <div id="card-1">
-                                    <img src="img/shining-star.svg" alt="Shining Star" />
-                                    <p>Tell me something cool about Arduino</p>
+                                    <img src="img/emoji.svg" alt="Emoji" />
+                                    <p>Me siento abrumado/a</p>
                                 </div>
                                 <div id="card-2">
-                                    <img src="img/lightbulb.svg" alt="Lightbulb" />
-                                    <p>How can I build an LLM chat like you?</p>
+                                    <img src="img/shining-star.svg" alt="Shining Star" />
+                                    <p>Respiración 4-7-8</p>
                                 </div>
                                 <div id="card-3">
-                                    <img src="img/emoji.svg" alt="Emoji" />
-                                    <p>Tell me a funny joke</p>
+                                    <img src="img/sun-cloud.svg" alt="Sun Cloud" />
+                                    <p>Estoy estresado/a</p>
                                 </div>
                                 <div id="card-4">
-                                    <img src="img/sun-cloud.svg" alt="Sun Cloud" />
-                                    <p>Why is the sky blue?</p>
+                                    <img src="img/lightbulb.svg" alt="Lightbulb" />
+                                    <p>Solo quiero hablar</p>
                                 </div>
                             </div>
                         </div>
                         <div id="messages"></div>
                     </div>
                     <div id="quick-action-buttons" class="quick-action-buttons-container" style="display: none;">
-                        <button class="quick-action-button">Act as …</button>
-                        <button class="quick-action-button">Answer briefly</button>
-                        <button class="quick-action-button">Answer in rhyme</button>
-                        <button class="quick-action-button">Explain in detail</button>
-                        <button class="quick-action-button">Step-by-step</button>
+                        <button class="quick-action-button">Respiración 4-7-8</button>
+                        <button class="quick-action-button">Escaneo corporal</button>
+                        <button class="quick-action-button">Solo quiero desahogarme</button>
+                        <button class="quick-action-button">Necesito calmarme</button>
+                        <button class="quick-action-button">¿Cómo me puedes ayudar?</button>
                     </div>
                     <div class="input-container">
+                        <button id="mic-button" title="Hablar por voz">
+                            <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+                        </button>
                         <div class="textarea-wrapper">
                             <textarea id="user-input"></textarea>
-                            <span class="custom-placeholder">Type your message here...</span>
+                            <span class="custom-placeholder">Pregunta algo o di "Hola"...</span>
                         </div>
                         <button id="send-button"><img src="img/send.svg" alt="Send"></button>
                     </div>
-                    <p class="disclaimer">Responses are generated from pre-existing knowledge. No live web access.</p>
+                    <p class="disclaimer">ArmonIA no reemplaza la atención profesional de salud mental. En crisis llama a la Línea 106.</p>
                     <button id="stop-stream-button" hidden>Stop Stream</button>
                 </div>
             </div>

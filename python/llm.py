@@ -319,6 +319,8 @@ def generate_response(prompt, send_fn, fan):
 
         chat_memory.append({"role": "assistant", "content": full_response})
         send_fn("stream_end", {})
+        if full_response.strip():
+            log.info(f"ArmonIA: '{full_response.strip()}'")
         log.info("Respuesta completada")
 
     except AuthenticationError:
